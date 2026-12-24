@@ -1192,7 +1192,7 @@ def baca_token_penawaran(token: str, *, sekarang: float | None = None) -> int | 
 def _alamat_dasar() -> str:
     from app.services.app_settings import get_cached
 
-    return (get_cached("PUBLIC_BASE_URL") or settings.PUBLIC_BASE_URL or "").strip().rstrip("/")
+    return (get_cached("PUBLIC_BASE_URL") or "").strip().rstrip("/")
 
 
 def tautan_bukti(attachment_id: int) -> str | None:
