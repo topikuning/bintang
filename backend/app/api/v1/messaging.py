@@ -11,7 +11,6 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.deps import get_current_user, require_superadmin
 from app.db.session import get_db
 from app.models.models import User
@@ -42,8 +41,9 @@ def _to_out(cfg) -> MessagingConfigOut:
         whatsapp_enabled=cfg.whatsapp_enabled,
         telegram_configured=tg.is_enabled(),
         whatsapp_configured=wa.is_enabled(),
-        whatsapp_base_url=settings.WHATSAPP_BASE_URL or None,
-        whatsapp_session=settings.WHATSAPP_SESSION,
+        # Nilai efektif (dashboard > env), sama dengan yang dipakai klien.
+        whatsapp_base_url=wa.config_info()["base_url"],
+        whatsapp_session=wa.config_info()["session"],
     )
 
 

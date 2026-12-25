@@ -13,12 +13,31 @@ from app.db.session import get_db
 from app.models.models import AuditAction, User
 from app.services.app_settings import (
     SETTING_REGISTRY,
+    get_cached,
     list_settings,
+    segarkan_cache,
     set_setting,
 )
 from app.services.audit import log
 
 router = APIRouter()
+
+# Perubahan key ini berarti alamat/sesi WAHA atau alamat webhook kita
+# berubah, jadi webhook WAHA perlu didaftarkan ulang.
+_KEY_WEBHOOK_WA = {"WHATSAPP_BASE_URL", "WHATSAPP_SESSION", "WHATSAPP_API_KEY", "PUBLIC_BASE_URL"}
+
+
+async def _berlakukan(db: AsyncSession, keys: set[str]) -> None:
+    """Setelah simpan: muat ulang cache supaya langsung berlaku di proses
+    ini, lalu daftarkan ulang webhook WAHA bila konfigurasinya berubah."""
+    await segarkan_cache(db)
+    if not keys & _KEY_WEBHOOK_WA:
+        return
+    from app.services.whatsapp import client as wa
+
+    public_base = get_cached("PUBLIC_BASE_URL").rstrip("/")
+    if wa.is_enabled() and public_base:
+        await wa.set_webhook(public_base + "/api/v1/whatsapp/webhook")
 
 
 class SettingUpdateIn(BaseModel):
@@ -90,6 +109,7 @@ async def bulk_update(
         after={"changes": changes},
     )
     await db.commit()
+    await _berlakukan(db, {c["key"] for c in changes})
     return {"updated": len(changes), "changes": changes}
 
 
@@ -112,4 +132,5 @@ async def delete_setting(
         before={"key": key},
     )
     await db.commit()
+    await _berlakukan(db, {key})
     return {"ok": True, "key": key}

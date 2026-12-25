@@ -111,7 +111,15 @@ default tetap berfungsi sebagai initial value kalau row belum ada.
      `https://waha-prod.up.railway.app`
    - `WHATSAPP_SESSION`: nama session, default `default`
    - `WHATSAPP_API_KEY`: API key yg di-set di WAHA tadi
-4. Klik **Simpan**. Setting cache di-invalidate otomatis.
+4. Klik **Simpan**. Nilai baru langsung berlaku tanpa redeploy, dan
+   webhook WAHA didaftarkan ulang otomatis bila URL WAHA, session, API key
+   atau `PUBLIC_BASE_URL` berubah. Replika lain ikut dalam paling lama 60
+   detik.
+
+> **Aturan sumber:** nilai di dashboard selalu menang. Env Railway hanya
+> dipakai untuk key yang di dashboard kosong. Mengosongkan key di dashboard
+> mengembalikannya ke nilai env. Status di halaman WhatsApp menampilkan
+> nilai efektif yang benar-benar dipakai.
 
 ### Via env var (initial / fallback)
 

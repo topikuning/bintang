@@ -25,7 +25,6 @@ from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.deps import get_current_user, require_admin, require_superadmin
 from app.core.rate_limit import telegram_link_limiter as _link_limiter
 from app.db.session import get_db
@@ -76,8 +75,9 @@ async def health(
         "configured": wa.is_enabled(),
         "enabled_toggle": cfg.whatsapp_enabled,
         "webhook_secret_set": bool(await get_setting(db, "WHATSAPP_WEBHOOK_SECRET")),
-        "base_url": settings.WHATSAPP_BASE_URL or None,
-        "session": settings.WHATSAPP_SESSION,
+        # Nilai efektif (dashboard > env), sama dengan yang dipakai klien.
+        "base_url": wa.config_info()["base_url"],
+        "session": wa.config_info()["session"],
     }
 
 

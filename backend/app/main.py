@@ -210,16 +210,19 @@ async def lifespan(_app: FastAPI):
     # sehari setelah jam WA_RINGKASAN_JAM (WITA). Tidak jalan saat uji.
     import asyncio
 
-    penjadwal = None
+    tugas_latar: list[asyncio.Task] = []
     if settings.APP_ENV != "test":
+        from app.services.app_settings import penyegar_cache
         from app.services.wa_po_flow import penjadwal_ringkasan
 
-        penjadwal = asyncio.create_task(penjadwal_ringkasan())
+        tugas_latar.append(asyncio.create_task(penjadwal_ringkasan()))
+        # Pengaturan dashboard (DB) disegarkan berkala ke semua replika.
+        tugas_latar.append(asyncio.create_task(penyegar_cache()))
 
     yield
 
-    if penjadwal is not None:
-        penjadwal.cancel()
+    for t in tugas_latar:
+        t.cancel()
 
 
 app = FastAPI(

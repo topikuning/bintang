@@ -183,6 +183,14 @@ def _env_fallback(key: str) -> str:
     return str(getattr(settings, key, "") or "")
 
 
+def _kedaluwarsakan(key: str) -> None:
+    """Tandai entri kedaluwarsa tanpa membuang nilainya: get_setting()
+    berikutnya membaca database, get_cached() tetap memakai nilai lama."""
+    lama = _cache.get(key)
+    if lama is not None:
+        _cache[key] = (lama[0], 0.0)
+
+
 def _invalidate(key: str | None = None) -> None:
     """Hapus 1 key (kalau diisi) atau seluruh cache."""
     if key is None:
@@ -256,7 +264,7 @@ async def set_setting(
         row.updated_by_id = user_id
     if commit:
         await db.commit()
-    _invalidate(key)
+    _kedaluwarsakan(key)
 
 
 async def list_settings(db: AsyncSession) -> list[dict]:
@@ -309,19 +317,54 @@ def invalidate_all() -> None:
 
 
 def get_cached(key: str) -> str:
-    """Sync read dari cache. Fallback ke env kalau cache miss.
+    """Sync read dari cache (nilai efektif: dashboard > env).
 
-    Dipakai oleh callsite SYNC (mis. service Telegram/WAHA client yg ada
-    function helper non-async). Cache di-warm via bootstrap_cache() di
-    startup app + auto-populated saat get_setting() async dipanggil.
+    Dipakai oleh callsite SYNC (klien WAHA/Telegram/OCR). Cache diisi
+    bootstrap_cache() saat startup, disegarkan penyegar_cache() tiap
+    _CACHE_TTL detik, dan oleh get_setting() async.
 
-    Kalau cache miss & ada env value -> return env (transparent fallback).
-    Cache stale max _CACHE_TTL detik setelah PATCH.
+    Nilai yang sudah lewat TTL TETAP dipakai sampai disegarkan. Dulu entri
+    kedaluwarsa jatuh ke env, sehingga 60 detik setelah startup klien
+    WhatsApp diam-diam pindah dari pengaturan dashboard ke env Railway.
+    Env hanya dipakai bila key belum pernah dimuat dari database.
     """
     cached = _cache.get(key)
-    if cached and cached[1] > time.monotonic():
+    if cached is not None:
         return cached[0] or ""
     return _env_fallback(key)
+
+
+async def segarkan_cache(db: AsyncSession) -> None:
+    """Muat ulang semua key dari database walau cache belum kedaluwarsa.
+
+    Nilai lama tetap terpakai selama pembacaan berlangsung atau bila gagal,
+    jadi pembaca sync tidak pernah sempat jatuh ke env.
+    """
+    for key in SETTING_REGISTRY.keys():
+        lama = _cache.get(key)
+        _kedaluwarsakan(key)
+        try:
+            await get_setting(db, key)
+        except Exception as e:  # noqa: BLE001
+            if lama is not None:
+                _cache[key] = lama
+            log.warning("app_settings.refresh.failed key=%s err=%s", key, e)
+
+
+async def penyegar_cache() -> None:
+    """Loop latar: segarkan cache tiap _CACHE_TTL detik, supaya perubahan
+    dari dashboard sampai ke semua replika tanpa restart."""
+    import asyncio
+
+    from app.db.session import SessionLocal
+
+    while True:
+        await asyncio.sleep(_CACHE_TTL)
+        try:
+            async with SessionLocal() as db:
+                await segarkan_cache(db)
+        except Exception as e:  # noqa: BLE001
+            log.warning("app_settings.penyegar_cache.failed err=%s", e)
 
 
 async def bootstrap_cache(db: AsyncSession) -> None:
